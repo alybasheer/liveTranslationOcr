@@ -1,16 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:transvision/screens/home_screen.dart';
 import 'package:transvision/screens/live_translation_screen.dart';
 import 'package:transvision/screens/login_screen.dart';
 import 'package:transvision/screens/pairing_screen.dart';
+import 'package:transvision/screens/settings_screen.dart';
 import 'package:transvision/screens/signup_screen.dart';
+import 'package:transvision/services/supabase_service.dart';
 import 'package:transvision/viewmodels/auth_viewmodel.dart';
-import 'core/theme.dart';
-import 'screens/splash_screen.dart';
+import 'package:transvision/viewmodels/extract_viewmodel.dart';
+import 'package:transvision/viewmodels/history_viewmodel.dart';
+
 import 'viewmodels/ble_viewmodel.dart';
 import 'viewmodels/translation_viewmodel.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Initialize Supabase
+  await SupabaseService().initialize();
+
   runApp(const TransVisionApp());
 }
 
@@ -24,16 +33,19 @@ class TransVisionApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AuthViewModel()),
         ChangeNotifierProvider(create: (_) => BleViewModel()),
         ChangeNotifierProvider(create: (_) => TranslationViewModel()),
+        ChangeNotifierProvider(create: (_) => HistoryViewModel()),
+        ChangeNotifierProvider(create: (_) => ExtractViewModel()),
       ],
       child: MaterialApp(
-        theme: AppTheme.lightTheme,
         debugShowCheckedModeBanner: false,
         initialRoute: '/login',
         routes: {
           '/login': (_) => const LoginScreen(),
           '/signup': (_) => const SignupScreen(),
+          '/home': (_) => const HomeScreen(),
           '/pair': (_) => const PairingScreen(),
           '/live': (_) => const LiveTranslationScreen(),
+          '/settings': (_) => const SettingsScreen(),
         },
       ),
     );

@@ -1,0 +1,392 @@
+================================================================================
+                         QUICK REFERENCE GUIDE
+                     All Files + What They Do (1-page)
+================================================================================
+
+SERVICE LAYER (Backend Communication)
+================================================================================
+
+📄 lib/services/supabase_service.dart
+   What: Connects your app to Supabase database
+   Key Methods:
+     • initialize() - Set up connection on app startup
+     • signUp/signIn/signOut() - User authentication
+     • addToHistory() - Log user action
+     • createExtract() - Save extracted text
+     • getHistory()/getUserExtracts() - Fetch data
+   Credentials: SUPABASE_URL, SUPABASE_API_KEY (lines 4-8)
+
+
+DATA MODELS (Type-Safe Data)
+================================================================================
+
+📄 lib/models/user_model.dart
+   What: Structure of user data
+   Contains: id, email, name, createdAt
+   Usage: UserModel user = UserModel.fromJson(jsonData);
+
+📄 lib/models/history_model.dart
+   What: Structure of history entries
+   Contains: id, userId, action, data, createdAt
+   Usage: Shows past user actions
+
+📄 lib/models/extract_model.dart
+   What: Structure of extracted text data
+   Contains: id, userId, title, content, status, timestamps
+   Usage: Represents each OCR extraction
+
+
+STATE MANAGEMENT (Business Logic)
+================================================================================
+
+📄 lib/viewmodels/auth_viewmodel.dart
+   What: Manages user authentication
+   Key Methods: signUp, signIn, signOut, resetPassword
+   State: _currentUser, _isLoading, _error
+   Usage: Subscribe in UI to know if user logged in
+   
+   Example:
+   final authVM = context.read<AuthViewModel>();
+   await authVM.signIn(email: 'test@test.com', password: 'pass123');
+
+📄 lib/viewmodels/history_viewmodel.dart
+   What: Manages user action history
+   Key Methods: getHistory, addToHistory, deleteHistoryEntry, clearHistory
+   State: _history (list of actions)
+   Usage: Display past user actions
+   
+   Example:
+   await historyVM.addToHistory(
+     userId: 'user123',
+     action: 'extract_created',
+     data: {'text_length': 100}
+   );
+
+📄 lib/viewmodels/extract_viewmodel.dart
+   What: Manages extracted text data
+   Key Methods: createExtract, getUserExtracts, updateExtract, deleteExtract
+   State: _extracts, _currentExtract
+   Usage: CRUD operations on extracts
+   
+   Example:
+   await extractVM.createExtract(
+     userId: 'user123',
+     title: 'Screenshot',
+     content: {'text': 'extracted text here'}
+   );
+
+
+APP INITIALIZATION
+================================================================================
+
+📄 lib/main.dart (UPDATED)
+   What: App entry point
+   Changes Made:
+     • Added: import supabase_service
+     • Added: main() async
+     • Added: WidgetsFlutterBinding.ensureInitialized()
+     • Added: await SupabaseService().initialize()
+     • Added: 2 new ChangeNotifierProviders
+   
+   Result: Supabase initializes before app starts
+           All viewmodels available to every screen
+
+
+================================================================================
+                         COMPLETE USER FLOW
+================================================================================
+
+1. APP STARTS
+   ↓
+   main() async initializes Supabase
+   ↓
+   Supabase.initialize(URL, API_KEY)
+   ↓
+   ✓ Connection established
+
+2. USER SIGNS UP
+   ↓
+   SignupScreen → AuthViewModel.signUp()
+   ↓
+   SupabaseService.signUp()
+   ↓
+   HTTP request → Supabase → Database
+   ↓
+   ✓ User created in auth.users table
+   ✓ JWT token returned
+   ✓ _currentUser updated
+   ✓ UI notified
+
+3. USER TAKES SCREENSHOT
+   ↓
+   OCRService.captureAndExtractText()
+   ↓
+   ML Kit extracts text
+   ↓
+   Text returned to UI
+
+4. USER SAVES EXTRACT
+   ↓
+   ExtractViewModel.createExtract()
+   ↓
+   SupabaseService.createExtract()
+   ↓
+   HTTP request → Supabase
+   ↓
+   Supabase checks RLS policy
+   ↓
+   ✓ User_id matches? Yes → Insert to database
+   ✓ _extracts list updated
+   ✓ notifyListeners()
+
+5. HISTORY LOGGED
+   ↓
+   HistoryViewModel.addToHistory()
+   ↓
+   Action inserted to history table
+   ↓
+   _history list updated
+
+6. UI DISPLAYS DATA
+   ↓
+   Consumer widgets rebuild
+   ↓
+   User sees extract in list
+   ↓
+   User sees action in history
+
+
+================================================================================
+                      KEY SECURITY CONCEPTS
+================================================================================
+
+ANON KEY
+  What: Public API key for your app
+  Where: lib/services/supabase_service.dart line 7
+  Safe? YES - Protected by RLS policies
+  Purpose: Identifies your app to Supabase
+  
+  ANALOGY: Hotel room key → Can enter building, 
+           but RLS = door lock → Only your room accessible
+
+ROW LEVEL SECURITY (RLS)
+  What: Database-level permission system
+  Where: Supabase Dashboard → SQL Editor
+  How: Checks "Is this data yours?" on every operation
+  
+  Example Policy:
+  "Users can read only their own extracts"
+  
+  User123 tries to read extract owned by User456
+  Database checks: Is User123 = extract owner (User456)?
+  Result: NO → Data hidden ✓
+
+JWT TOKEN
+  What: Proof of authentication
+  Generated: When you sign in
+  Contains: Your user_id, expiration time
+  Used by: RLS policies to identify you
+  Where: Automatically sent with every request
+
+
+================================================================================
+                      DATABASE TABLES
+================================================================================
+
+TABLE: users
+  Columns: id, email, name, created_at, updated_at
+  Security: RLS - Users see only themselves
+  Related: Links to auth.users table
+
+TABLE: history
+  Columns: id, user_id, action, data, created_at
+  Security: RLS - Users see only their history
+  Purpose: Log all user actions
+  Example: User tried to extract text → logged in history
+
+TABLE: extracts
+  Columns: id, user_id, title, content, status, created_at, updated_at
+  Security: RLS - Users manage only their extracts
+  Purpose: Store extracted text results
+  Data field: Flexible JSONB for any extracted content
+
+
+================================================================================
+                      COMMON TASKS
+================================================================================
+
+Get current logged-in user:
+  final authVM = context.read<AuthViewModel>();
+  final user = authVM.currentUser;  // UserModel
+
+Check if user is authenticated:
+  if (authViewModel.isAuthenticated) { /* logged in */ }
+
+Add entry to history:
+  await historyVM.addToHistory(
+    userId: 'user123',
+    action: 'ocr_extraction',
+    data: {'duration': 2500}
+  );
+
+Create new extract:
+  await extractVM.createExtract(
+    userId: 'user123',
+    title: 'Screenshot from Camera',
+    content: {'text': 'Extracted text here...'}
+  );
+
+Get all extracts:
+  await extractVM.getUserExtracts(userId: 'user123');
+
+Delete extract:
+  await extractVM.deleteExtract(extractId: 'extract123');
+
+Sign out user:
+  await authVM.signOut();
+
+Listen to data changes in widget:
+  Consumer<ExtractViewModel>(
+    builder: (context, extractVM, _) {
+      return ListView(
+        children: extractVM.extracts.map(...).toList()
+      );
+    }
+  );
+
+
+================================================================================
+                      FILES TO READ FIRST
+================================================================================
+
+1. PROJECT_ANALYSIS_AND_CHANGES.txt
+   → Detailed explanation of what was added and why
+   → Read this to understand changes
+   → ~500 lines
+
+2. SUPABASE_SETUP_EXPLANATION.txt
+   → COMPREHENSIVE guide explaining everything
+   → Anon Key explained
+   → RLS explained with examples
+   → Complete workflows
+   → Next steps and testing
+   → Read this to learn deeply
+   → ~2,500 lines
+
+3. This file (QUICK_REFERENCE.txt)
+   → Quick lookup for common tasks
+   → Quick overview of all files
+   → Use this for quick answers
+
+
+================================================================================
+                      NEXT ACTIONS
+================================================================================
+
+IMMEDIATE:
+  1. Read: SUPABASE_SETUP_EXPLANATION.txt (10 mins)
+  2. Run: flutter pub get
+  3. Run: flutter run
+  4. Test: Sign up with test email
+
+SHORT TERM:
+  1. Create Supabase database tables (SQL from guide)
+  2. Update LoginScreen to use new AuthViewModel
+  3. Update SignupScreen to use new AuthViewModel
+  4. Test authentication with real Supabase
+
+MEDIUM TERM:
+  1. Connect OCRService to ExtractViewModel
+  2. Create screens to display history
+  3. Create screens to display extracts
+  4. Test data saving to database
+
+LONG TERM:
+  1. Add image storage to Supabase
+  2. Add real-time updates
+  3. Add search/filter capabilities
+  4. Add export functionality
+
+
+================================================================================
+                      TROUBLESHOOTING
+================================================================================
+
+ERROR: Supabase connection fails
+  Check: SUPABASE_URL and SUPABASE_API_KEY in supabase_service.dart
+  Fix: Verify values from Supabase Dashboard → Settings → API
+
+ERROR: User can see other users' data
+  Check: RLS policies created correctly
+  Fix: Run SQL policies from SUPABASE_SETUP_EXPLANATION.txt
+
+ERROR: UI doesn't update after saving extract
+  Check: Did you call notifyListeners() in ViewModel?
+  Fix: ExtractViewModel already does this automatically
+
+ERROR: JSON parsing error
+  Check: Database field format matches model expectations
+  Fix: Verify JSONB structure in database vs model.fromJson()
+
+ERROR: "Table does not exist"
+  Check: Did you create tables in Supabase?
+  Fix: Use SQL Editor to create tables (scripts in guide)
+
+ERROR: "Permission denied" or "Row not found"
+  Check: RLS policy correctly implemented
+  Fix: Verify policy uses: (auth.uid() = user_id)
+
+
+================================================================================
+                      IMPORTANT NOTES
+================================================================================
+
+✓ Supabase API Key is PUBLIC - This is intentional!
+  It's safe because RLS protects your data
+
+✓ JWT Tokens expire - User needs to re-login periodically
+
+✓ All HTTP requests go through HTTPS - Encrypted
+
+✓ Passwords never stored in plain text - Hashed with bcrypt
+
+✓ Each user ONLY sees their own data - RLS enforces this
+
+✓ Models provide type safety - Prevents runtime errors
+
+✓ ViewModels manage state - UI automatically updates
+
+✓ Services handle API calls - Centralized, reusable code
+
+
+================================================================================
+                      GLOSSARY (30 seconds each)
+================================================================================
+
+API Key: Public identifier for your app
+Auth: Proving who you are (login)
+Bearer Token: JWT token sent with requests
+Cascade: Delete related records automatically
+Consumer: Widget listening to data changes
+CRUD: Create, Read, Update, Delete
+DAO: Data Access Object (like our service layer)
+DJWT: JSON Web Token for authentication
+Entity: Database table row
+Foreign Key: Reference to another table
+Hash: One-way encryption (passwords)
+JSONB: JSON data in database column
+JWT: Token proving you're logged in
+Model: Data structure class
+Notifier: Tells UI to rebuild
+Provider: State management library
+RLS: Row Level Security
+Session: Your login period
+UUID: Unique identifier
+ViewModel: Business logic class
+
+
+================================================================================
+
+Questions? Check SUPABASE_SETUP_EXPLANATION.txt for comprehensive answers!
+
+================================================================================

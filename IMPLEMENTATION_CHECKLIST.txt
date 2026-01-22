@@ -1,0 +1,620 @@
+================================================================================
+                        IMPLEMENTATION CHECKLIST
+               Follow These Steps to Get Everything Working
+================================================================================
+
+PROJECT: Transvision Flutter + Supabase
+STATUS: Code complete, ready for setup
+CREATED: January 21, 2026
+
+================================================================================
+                     BEFORE YOU START (READ THESE!)
+================================================================================
+
+□ Read: FINAL_SUMMARY.txt (5 mins)
+  ├─ Overview of everything that was done
+  ├─ Key concepts simplified
+  └─ Next steps summary
+
+□ Read: SUPABASE_SETUP_EXPLANATION.txt (20 mins)
+  ├─ Complete understanding of Supabase
+  ├─ Explanation of Anon Key
+  ├─ Row Level Security (RLS) explained
+  ├─ Complete data flows
+  └─ Database structure
+
+
+================================================================================
+                    PHASE 1: SETUP (10 minutes)
+================================================================================
+
+□ STEP 1: Run flutter pub get
+  Location: Terminal in project root
+  Command: flutter pub get
+  Expected: Downloaded supabase_flutter package
+  Verify: No errors shown
+
+□ STEP 2: Verify Supabase Credentials
+  Location: lib/services/supabase_service.dart
+  Check: SUPABASE_URL is filled (line 5)
+  Check: SUPABASE_API_KEY is filled (line 8)
+  Note: These are already added for you!
+  Status: ✓ DONE
+
+□ STEP 3: Compile Check
+  Location: Terminal in project root
+  Command: flutter pub get
+  Expected: Everything compiles
+  Verify: No "Target of URI doesn't exist" errors for supabase
+
+
+================================================================================
+                PHASE 2: SUPABASE DATABASE SETUP (15 minutes)
+================================================================================
+
+□ STEP 4: Create Database Tables
+  
+  PART A: Create users table
+    Location: Supabase Dashboard → SQL Editor
+    Action: Click "New Query"
+    Paste: See SUPABASE_SETUP_EXPLANATION.txt Section 7
+    Run: Execute query
+    Verify: No errors
+  
+  PART B: Create history table
+    Location: Supabase Dashboard → SQL Editor
+    Action: Click "New Query"
+    Paste: See SUPABASE_SETUP_EXPLANATION.txt Section 7
+    Run: Execute query
+    Verify: No errors
+  
+  PART C: Create extracts table
+    Location: Supabase Dashboard → SQL Editor
+    Action: Click "New Query"
+    Paste: See SUPABASE_SETUP_EXPLANATION.txt Section 7
+    Run: Execute query
+    Verify: No errors
+  
+  □ Verify tables created:
+    Location: Supabase Dashboard → Table Editor
+    Check: See "users" table
+    Check: See "history" table
+    Check: See "extracts" table
+
+□ STEP 5: Enable Row Level Security (RLS)
+  
+  PART A: Create RLS policies for users table
+    Location: Supabase Dashboard → SQL Editor
+    Paste: RLS policies from Section 8
+    Run: Execute all policies
+    Verify: No errors
+  
+  PART B: Create RLS policies for history table
+    Location: Supabase Dashboard → SQL Editor
+    Paste: RLS policies from Section 8
+    Run: Execute all policies
+    Verify: No errors
+  
+  PART C: Create RLS policies for extracts table
+    Location: Supabase Dashboard → SQL Editor
+    Paste: RLS policies from Section 8
+    Run: Execute all policies
+    Verify: No errors
+
+□ STEP 6: Verify RLS Enabled
+  Location: Supabase Dashboard → Table Editor
+  For each table (users, history, extracts):
+    Check: Toggle "RLS Enabled" is ON (blue)
+    Note: If OFF, click to enable
+
+
+================================================================================
+              PHASE 3: TEST BASIC FUNCTIONALITY (15 minutes)
+================================================================================
+
+□ STEP 7: Run the App
+  Location: Terminal in project root
+  Command: flutter run
+  Expected: App launches
+  Verify: No crashes
+
+□ STEP 8: Test Sign Up
+  Action: Click "Sign Up" on splash screen
+  Enter: Email: testuser@example.com
+  Enter: Password: Test@123456 (minimum 6 chars)
+  Click: "Sign Up" button
+  Expected: Navigates to pairing screen
+  Verify: ✓ Working
+
+□ STEP 9: Verify User Created in Supabase
+  Location: Supabase Dashboard → SQL Editor
+  Run: SELECT * FROM auth.users;
+  Expected: See testuser@example.com in list
+  Verify: ✓ User created
+
+□ STEP 10: Test Sign In
+  Action: If app still open, click logout (if available)
+  OR: Stop app, run again
+  Click: "Sign In" on login screen
+  Enter: Email: testuser@example.com
+  Enter: Password: Test@123456
+  Click: "Sign In" button
+  Expected: Navigates to pairing screen
+  Verify: ✓ Authentication working
+
+□ STEP 11: Create Multiple Users (For Security Testing)
+  Repeat Steps 7-10 with different email:
+    Email: testuser2@example.com
+    Password: Test@123456
+  Expected: Can log in with both accounts
+
+
+================================================================================
+            PHASE 4: TEST OCR & DATA SAVING (30 minutes)
+================================================================================
+
+□ STEP 12: Integrate OCR with Extract ViewModel
+  
+  LOCATION: Your OCR screen (where text extraction happens)
+  
+  CURRENT CODE:
+    • OCRService extracts text from image
+    • Text displayed to user
+    • "Save" button (currently does nothing)
+  
+  ADD TO "Save" BUTTON:
+    
+    onPressed: () async {
+      final authVM = context.read<AuthViewModel>();
+      final extractVM = context.read<ExtractViewModel>();
+      final historyVM = context.read<HistoryViewModel>();
+      
+      final userId = authVM.currentUser?.id;
+      if (userId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Not logged in')),
+        );
+        return;
+      }
+      
+      // Save extract
+      final success = await extractVM.createExtract(
+        userId: userId,
+        title: 'Extract ${DateTime.now()}',
+        content: {'text': extractedText},
+      );
+      
+      if (success) {
+        // Log to history
+        await historyVM.addToHistory(
+          userId: userId,
+          action: 'ocr_extraction',
+          data: {
+            'text_length': extractedText.length,
+            'timestamp': DateTime.now().toString(),
+          },
+        );
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Extract saved!')),
+        );
+        
+        // Clear text
+        setState(() => extractedText = '');
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save: ${extractVM.error}')),
+        );
+      }
+    }
+  
+  Status: □ Added to your code
+
+□ STEP 13: Test Complete OCR Flow
+  Action: Run app
+  Login: With testuser@example.com
+  Navigate: To OCR/extraction screen
+  Action: Take a screenshot
+  Expected: Text extracted and displayed
+  Click: "Save Extract" button
+  Expected: Success message shown
+  Expected: Text cleared for next extraction
+  
+  Verify: ✓ Save working
+
+□ STEP 14: Verify Extract Saved in Database
+  Location: Supabase Dashboard → Table Editor
+  Select: extracts table
+  Expected: See row with:
+    - user_id: matches testuser@example.com user_id
+    - title: "Extract [date/time]"
+    - content: {"text": "extracted text..."}
+    - status: "active"
+  
+  Verify: ✓ Data in database
+
+□ STEP 15: Verify History Entry Created
+  Location: Supabase Dashboard → Table Editor
+  Select: history table
+  Expected: See row with:
+    - user_id: matches testuser@example.com user_id
+    - action: "ocr_extraction"
+    - data: {"text_length": ###, "timestamp": "..."}
+  
+  Verify: ✓ History logged
+
+□ STEP 16: Test Multiple Extracts
+  Repeat: Steps 13-15 with different screenshot
+  Expected: Multiple rows in extracts table
+  Expected: Multiple rows in history table
+  
+  Verify: ✓ All data saved
+
+
+================================================================================
+            PHASE 5: TEST SECURITY (ROW LEVEL SECURITY)
+================================================================================
+
+□ STEP 17: Create Second User
+  Action: Run app (or log out current user)
+  Login: Create new account
+  Email: testuser2@example.com
+  Password: Test@654321
+  
+  Status: □ Second user created
+
+□ STEP 18: Create Extract as Second User
+  Login: As testuser2@example.com
+  Navigate: To OCR screen
+  Create: Screenshot and save extract
+  
+  Expected: Extract saved for testuser2
+  
+  Verify: ✓ Extract created
+
+□ STEP 19: Test RLS Protection (Critical Security Test!)
+  
+  ACTION: In Supabase Dashboard, manually query:
+  
+  SELECT * FROM extracts;
+  
+  RESULT: Should see ONLY current user's extracts
+  
+  EXPECTED BEHAVIOR:
+    • testuser2 logged in → Only testuser2's extracts shown
+    • testuser1 logged in → Only testuser1's extracts shown
+    • Different users can't see each other's data
+  
+  WHY THIS IS IMPORTANT:
+    RLS policies enforce data isolation at database level
+    This is your PRIMARY security mechanism
+  
+  Verify: ✓ RLS working! (Each user sees only their data)
+
+□ STEP 20: Test History Isolation
+  
+  Repeat Step 19 but with history table:
+  
+  SELECT * FROM history;
+  
+  EXPECTED: Only current user's history visible
+  
+  Verify: ✓ History also RLS-protected
+
+
+================================================================================
+              PHASE 6: CREATE UI DISPLAY SCREENS (Later)
+================================================================================
+
+These are optional but recommended:
+
+□ STEP 21: Create History Display Screen
+  Purpose: Show user's past actions
+  Location: Create new file: lib/screens/history_screen.dart
+  
+  Features:
+    - List of history entries
+    - Timestamps
+    - Delete button for each entry
+    - Refresh button
+  
+  Usage:
+    - Read from HistoryViewModel
+    - Use Consumer<HistoryViewModel>
+    - Call: historyVM.getHistory(userId: user.id)
+  
+  Status: □ Optional - Add later
+
+□ STEP 22: Create Extracts Display Screen
+  Purpose: Show user's saved extracts
+  Location: Create new file: lib/screens/extracts_screen.dart
+  
+  Features:
+    - List of extracts with titles
+    - View full extract content
+    - Delete/Edit options
+    - Status indicator (active/completed)
+  
+  Usage:
+    - Read from ExtractViewModel
+    - Use Consumer<ExtractViewModel>
+    - Call: extractVM.getUserExtracts(userId: user.id)
+  
+  Status: □ Optional - Add later
+
+□ STEP 23: Add Tab Navigation
+  Purpose: Navigate between Extracts and History
+  
+  Implementation:
+    - Use TabBar in main screen
+    - Tab 1: OCR Extraction
+    - Tab 2: Extracts List
+    - Tab 3: History
+  
+  Status: □ Optional - Add later
+
+
+================================================================================
+                    PHASE 7: FINAL VERIFICATION
+================================================================================
+
+□ STEP 24: Full Integration Test
+  
+  Checklist:
+    □ Sign up works → User in database
+    □ Sign in works → Authentication working
+    □ Take screenshot → OCR working
+    □ Save extract → Data persists
+    □ History logged → Action tracked
+    □ New user can't see old user's data → RLS working
+    □ Multiple extracts save → Scaling works
+    □ Error handling works → Graceful failures
+    □ UI updates automatically → State management working
+  
+  Expected: All checkmarks ✓
+
+□ STEP 25: Performance Check
+  
+  Test:
+    □ App loads in < 3 seconds
+    □ OCR extraction < 5 seconds
+    □ Save extract < 2 seconds
+    □ History fetches < 2 seconds
+  
+  If slower: Check network, database indexes
+
+□ STEP 26: Error Handling Test
+  
+  Test these error scenarios:
+    □ Sign up with existing email → Error shown
+    □ Sign in with wrong password → Error shown
+    □ Save extract without login → Error shown
+    □ Network error → Error shown gracefully
+  
+  Expected: User sees error message, app doesn't crash
+
+
+================================================================================
+                      COMPLETION CHECKLIST
+================================================================================
+
+When all phases complete, verify:
+
+✓ Phase 1: Flutter setup
+  ├─ flutter pub get successful
+  ├─ App compiles without errors
+  └─ Supabase package imported
+
+✓ Phase 2: Database setup
+  ├─ users table created
+  ├─ history table created
+  ├─ extracts table created
+  ├─ RLS policies enabled
+  └─ All tables visible in dashboard
+
+✓ Phase 3: Basic functionality
+  ├─ Sign up works
+  ├─ Sign in works
+  ├─ User in database
+  └─ Multiple users created
+
+✓ Phase 4: OCR & data saving
+  ├─ OCR extracts text
+  ├─ Save button works
+  ├─ Extract in database
+  ├─ History logged
+  └─ Multiple extracts saved
+
+✓ Phase 5: Security
+  ├─ RLS protection verified
+  ├─ Users see only their data
+  ├─ History isolation verified
+  └─ No data leakage
+
+✓ Phase 6: Display (Optional)
+  ├─ History screen created (optional)
+  ├─ Extracts screen created (optional)
+  └─ Navigation working (optional)
+
+✓ Phase 7: Final verification
+  ├─ All features tested
+  ├─ Performance acceptable
+  ├─ Error handling working
+  └─ App ready for production
+
+
+================================================================================
+                      TROUBLESHOOTING GUIDE
+================================================================================
+
+ISSUE: "Flutter pub get fails"
+  SOLUTION:
+    1. Run: flutter clean
+    2. Run: flutter pub get
+    3. Check: Internet connection
+    4. Check: pubspec.yaml syntax
+
+ISSUE: "Supabase connection fails"
+  SOLUTION:
+    1. Verify SUPABASE_URL in code
+    2. Verify SUPABASE_API_KEY in code
+    3. Check: Copy from Supabase Dashboard again
+    4. Check: No extra spaces in credentials
+
+ISSUE: "Sign up creates user but won't sign in"
+  SOLUTION:
+    1. Check: Email is correct
+    2. Check: Password is at least 6 characters
+    3. Check: Email verified (if required)
+    4. Try: Creating new account
+
+ISSUE: "RLS says permission denied"
+  SOLUTION:
+    1. Check: RLS policies created
+    2. Check: Policies use (auth.uid() = user_id)
+    3. Check: Tables have RLS enabled (toggle is blue)
+    4. Try: Create new user and test
+
+ISSUE: "UI doesn't update after save"
+  SOLUTION:
+    1. Check: Consumer<ExtractViewModel> wrapping list
+    2. Check: notifyListeners() called in ViewModel
+    3. Check: _extracts list updated
+    4. Try: Hot restart (not hot reload)
+
+ISSUE: "Extract visible to other users"
+  SOLUTION:
+    1. CRITICAL: Check RLS policies
+    2. Verify: Policies created for extracts table
+    3. Verify: user_id constraint in place
+    4. Check: auth.uid() matching user_id
+    5. Debug: Manual SQL query to verify
+
+For more help: See SUPABASE_SETUP_EXPLANATION.txt Section 10 (Troubleshooting)
+
+
+================================================================================
+                      SUCCESS INDICATORS
+================================================================================
+
+Your implementation is complete when you have:
+
+✓ Authentication
+  ├─ Users can sign up
+  ├─ Users can sign in
+  ├─ Users can sign out
+  └─ JWT tokens work
+
+✓ Data Persistence
+  ├─ Extracts saved to database
+  ├─ History logged to database
+  ├─ Data survives app restart
+  └─ Multiple extracts stored
+
+✓ Security
+  ├─ Each user sees only their data
+  ├─ RLS policies enforced
+  ├─ No data leakage between users
+  └─ Authentication required for all operations
+
+✓ User Experience
+  ├─ App responds quickly
+  ├─ Errors handled gracefully
+  ├─ Loading states shown
+  ├─ UI updates automatically
+  └─ No crashes
+
+✓ Architecture
+  ├─ Clean separation of concerns
+  ├─ Reusable ViewModels
+  ├─ Type-safe models
+  ├─ Organized file structure
+  └─ Easy to add new features
+
+
+================================================================================
+                      NEXT FEATURES (After Completion)
+================================================================================
+
+Once the above is complete, you can add:
+
+□ Image Upload
+  - Store image files in Supabase Storage
+  - Reference image in extract record
+  
+□ Real-time Updates
+  - Listen to database changes
+  - UI updates instantly when other devices change data
+  
+□ Search & Filter
+  - Search extracts by content
+  - Filter by date range
+  - Filter by status
+  
+□ Export
+  - Export history as PDF
+  - Export extracts as text file
+  
+□ Sharing
+  - Share extracts with other users
+  - Collaborative editing
+  
+□ Advanced Analytics
+  - Track extraction statistics
+  - Time spent per extract
+  - Language detection
+
+
+================================================================================
+                      IMPORTANT NOTES
+================================================================================
+
+✓ Keep credentials safe
+  ✓ Never commit to public repos without .gitignore
+  ✓ Anon Key is OK to share (it's public)
+  ✓ Never share private/secret keys
+
+✓ Test with multiple users
+  ✓ Create at least 2-3 test accounts
+  ✓ Verify data isolation with each account
+  ✓ This is how you verify RLS works
+
+✓ Monitor Supabase usage
+  ✓ Free tier has database row limits
+  ✓ Free tier has auth user limits
+  ✓ Check usage in Supabase Dashboard
+
+✓ Keep documentation
+  ✓ Reference SUPABASE_SETUP_EXPLANATION.txt
+  ✓ Keep QUICK_REFERENCE.txt handy
+  ✓ Share guides with team members
+
+✓ Stay updated
+  ✓ Check flutter packages for updates
+  ✓ Check supabase_flutter package updates
+  ✓ Keep Supabase client library updated
+
+
+================================================================================
+
+ESTIMATED TIME:
+  Phase 1 (Setup): 10 minutes
+  Phase 2 (Database): 15 minutes
+  Phase 3 (Basic Tests): 15 minutes
+  Phase 4 (OCR & Saving): 30 minutes
+  Phase 5 (Security): 20 minutes
+  Phase 6 (UI Screens): 45 minutes (optional)
+  Phase 7 (Final Verification): 15 minutes
+  
+  TOTAL: ~2.5 hours (full implementation)
+  MINIMAL: ~1.5 hours (without Phase 6)
+
+DIFFICULTY: Medium
+  ✓ Instructions are clear
+  ✓ Code is already written
+  ✓ Just follow checklist
+  ✓ Copy-paste SQL scripts
+
+GET STARTED: Begin with Phase 1!
+
+================================================================================

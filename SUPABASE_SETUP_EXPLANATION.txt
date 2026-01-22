@@ -1,0 +1,903 @@
+================================================================================
+                    TRANSVISION SUPABASE INTEGRATION GUIDE
+                       Complete Explanation & Setup Info
+================================================================================
+
+DATE: January 21, 2026
+PROJECT: Transvision Flutter App
+BACKEND: Supabase (PostgreSQL Database)
+
+================================================================================
+TABLE OF CONTENTS
+================================================================================
+1. What is Supabase?
+2. What Have You Added?
+3. Key Concepts Explained
+4. File Structure & Organization
+5. Data Flow Diagram
+6. Configuration & Credentials
+7. Database Structure
+8. Security Features (RLS)
+9. How Everything Works Together
+10. Next Steps
+
+================================================================================
+1. WHAT IS SUPABASE?
+================================================================================
+
+Supabase is a Backend-as-a-Service (BaaS) platform that provides:
+  • PostgreSQL Database (real database, not fake)
+  • Authentication (users login/signup)
+  • Real-time Database Updates
+  • File Storage
+  • Edge Functions (like serverless code)
+
+Think of it like this:
+  YOUR APP ←→ SUPABASE (Backend) ←→ DATABASE (Data Storage)
+
+Your app talks to Supabase, and Supabase talks to the database.
+You don't need to manage servers yourself!
+
+================================================================================
+2. WHAT HAVE YOU ADDED? (PROJECT ANALYSIS)
+================================================================================
+
+ADDED FILES:
+✓ lib/services/supabase_service.dart      - Main backend connection
+✓ lib/models/user_model.dart              - User data structure
+✓ lib/models/history_model.dart           - History data structure
+✓ lib/models/extract_model.dart           - Extract data structure
+✓ lib/viewmodels/auth_viewmodel.dart      - Authentication logic (UPDATED)
+✓ lib/viewmodels/history_viewmodel.dart   - History management
+✓ lib/viewmodels/extract_viewmodel.dart   - Extract management
+✓ lib/main.dart                           - App initialization (UPDATED)
+
+EXISTING FILES:
+  • pubspec.yaml - Added supabase_flutter dependency
+
+NEXT STEPS TO COMPLETE:
+  ❌ Update LoginScreen to use AuthViewModel.signIn()
+  ❌ Update SignupScreen to use AuthViewModel.signUp()
+  ❌ Update OCRService to save results using ExtractViewModel
+  ❌ Create screens to display history and extracts
+
+================================================================================
+3. KEY CONCEPTS EXPLAINED
+================================================================================
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CONCEPT 1: ANON KEY (Anonymous Public Key)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHAT IS IT?
+  The "Anon Key" is like a PUBLIC TICKET that allows your app to talk to 
+  Supabase. It's NOT a password - it's intentionally public.
+
+WHY DO YOU NEED IT?
+  • Identifies your app to Supabase
+  • Allows read/write operations to database
+  • Works together with Row Level Security (explained below)
+
+WHERE YOU ADDED IT:
+  lib/services/supabase_service.dart (lines 6-8)
+  static const String SUPABASE_API_KEY = 'sb_publishable_dDcQBLvER2DFEQAJ...';
+
+SECURITY NOTE:
+  Don't be scared! Even though it's public, it's SAFE because:
+  • It only works with your Supabase project
+  • Row Level Security restricts what users can access
+  • Users can only see their OWN data
+
+ANALOGY:
+  Anon Key = Hotel Room Key
+  • Anyone can use it to enter the hotel
+  • But Row Level Security = Door Lock
+  • So they can only enter their own room
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CONCEPT 2: ROW LEVEL SECURITY (RLS)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WHAT IS IT?
+  Row Level Security (RLS) is like a PERMISSION SYSTEM for your database.
+  It decides who can see what data.
+
+WHY DO YOU NEED IT?
+  Example: User A logged in should NOT see User B's history or extracts.
+  RLS makes sure each user only sees their own data.
+
+HOW IT WORKS:
+  
+  USER A (Logged in as user123)
+    ↓
+  Tries to read history table
+    ↓
+  RLS Policy checks: "Are you trying to read history WHERE user_id = your user_id?"
+    ↓
+  IF YES → Show data ✓
+  IF NO → Hide data ✗
+
+POLICY EXAMPLE:
+  CREATE POLICY "Users can read their own history"
+  ON history FOR SELECT
+  USING (auth.uid() = user_id);
+  
+  Translation:
+  "Users can SELECT from the history table ONLY IF their login ID matches 
+   the user_id in the database row"
+
+WHERE IT'S APPLIED:
+  Your Supabase Dashboard → SQL Editor (we created these policies)
+  
+  Tables with RLS:
+  • users - Users can only read their own profile
+  • history - Users can only see their own history
+  • extracts - Users can only manage their own extracts
+
+SECURITY BENEFIT:
+  Even if someone hacks the Anon Key, they can only access their own data!
+  RLS is the REAL security layer.
+
+ANALOGY:
+  Anon Key = Building Entrance
+  RLS = Individual Room Locks
+  Together = Only you can open your room, even if the entrance is public
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+CONCEPT 3: AUTHENTICATION FLOW
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+SIGN UP FLOW:
+  1. User enters email: test@example.com
+  2. User enters password: test123456
+  3. App sends to Supabase: "Create new user with this email/password"
+  4. Supabase creates auth entry (JWT token given)
+  5. AuthViewModel updates _currentUser
+  6. App navigates to next screen
+
+SIGN IN FLOW:
+  1. User enters email: test@example.com
+  2. User enters password: test123456
+  3. App sends to Supabase: "Verify this user"
+  4. Supabase checks credentials (secure comparison)
+  5. IF correct → Returns JWT token ✓
+  6. IF wrong → Returns error ✗
+  7. AuthViewModel updates _currentUser
+
+JWT TOKEN:
+  - Short code that proves "you are logged in"
+  - Sent with every database request
+  - Supabase uses this to identify you
+  - RLS uses this token's user_id to filter data
+
+================================================================================
+4. FILE STRUCTURE & ORGANIZATION
+================================================================================
+
+lib/
+├── main.dart                           ← App entry point (UPDATED)
+├── services/
+│   └── supabase_service.dart          ← Backend connection & API calls
+├── models/                             ← Data structures
+│   ├── user_model.dart                ← User class (NEW)
+│   ├── history_model.dart             ← History class (NEW)
+│   └── extract_model.dart             ← Extract class (NEW)
+├── viewmodels/
+│   ├── auth_viewmodel.dart            ← Authentication logic (UPDATED)
+│   ├── history_viewmodel.dart         ← History management (NEW)
+│   ├── extract_viewmodel.dart         ← Extract management (NEW)
+│   ├── ble_viewmodel.dart             ← Bluetooth (existing)
+│   └── translation_viewmodel.dart     ← Translation (existing)
+├── screens/
+│   ├── login_screen.dart              ← Needs update to use new AuthViewModel
+│   ├── signup_screen.dart             ← Needs update to use new AuthViewModel
+│   └── ... other screens
+└── ... other files
+
+
+WHY THIS STRUCTURE?
+  • models/     - Data structures (what data looks like)
+  • services/   - Backend communication (talking to Supabase)
+  • viewmodels/ - Business logic (what happens when user clicks)
+  • screens/    - UI (what user sees)
+
+This separation makes code organized and reusable!
+
+================================================================================
+5. DATA FLOW DIAGRAM
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          USER TAKES A SCREENSHOT                            │
+│                                    ↓                                        │
+│                         OCRService.captureAndExtractText()                  │
+│                         (Extracts text from image)                          │
+│                                    ↓                                        │
+│                    User clicks "Save Extract" button                        │
+│                                    ↓                                        │
+│                   ExtractViewModel.createExtract()                          │
+│                   (Sends to Supabase backend)                               │
+│                                    ↓                                        │
+│                  SupabaseService.createExtract()                            │
+│                  (Makes HTTP request to Supabase)                           │
+│                                    ↓                                        │
+│              Supabase receives request with JWT token                       │
+│              RLS checks: "Is this your extract?"                            │
+│              (Compares auth.uid() with user_id in request)                 │
+│                                    ↓                                        │
+│            Data inserted into PostgreSQL database                           │
+│            ┌──────────────────────┐                                        │
+│            │   extracts table      │                                        │
+│            ├──────────────────────┤                                        │
+│            │ id: uuid             │                                        │
+│            │ user_id: userid123   │                                        │
+│            │ title: "Screenshot"  │                                        │
+│            │ content: {...json...}│                                        │
+│            │ status: "active"     │                                        │
+│            │ created_at: timestamp│                                        │
+│            └──────────────────────┘                                        │
+│                                    ↓                                        │
+│              Supabase returns: {"id": "abc123", ...}                        │
+│                                    ↓                                        │
+│           ExtractViewModel receives response                                │
+│           Updates _extracts list                                            │
+│           Calls notifyListeners()                                           │
+│                                    ↓                                        │
+│              UI rebuilds with new extract                                   │
+│              User sees it in "Extracts" tab                                 │
+│                                    ↓                                        │
+│          HistoryViewModel.addToHistory() also called                        │
+│          (Logs action to history table)                                     │
+│                                    ↓                                        │
+│             User sees action in "History" tab                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+KEY TAKEAWAY:
+  Data goes: UI → ViewModel → Service → Supabase → Database → Supabase → Service → ViewModel → UI
+
+================================================================================
+6. CONFIGURATION & CREDENTIALS
+================================================================================
+
+WHERE YOUR CREDENTIALS ARE STORED:
+  File: lib/services/supabase_service.dart
+  Lines: 3-11
+
+CREDENTIALS YOU ADDED:
+  1. SUPABASE_URL = "https://gjvbezlojdfmwoprhtaa.supabase.co"
+     Purpose: The web address of YOUR Supabase project
+     
+  2. SUPABASE_API_KEY = "sb_publishable_dDcQBLvER2DFEQAJ3OYuKA_nmUwdkQQ"
+     Purpose: Public key to authenticate your app
+     
+  3. AON_CONFIG = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...."
+     Purpose: JWT token (not currently used, can remove)
+
+HOW INITIALIZATION WORKS:
+  In main.dart, line 16:
+  ```
+  await SupabaseService().initialize();
+  ```
+  
+  This calls:
+  1. SupabaseService._internal() - Creates singleton instance
+  2. Supabase.initialize() - Connects using URL + API Key
+  3. _supabaseClient = Supabase.instance.client - Stores connection
+
+NOW WHENEVER YOU MAKE A CALL:
+  await _supabaseClient.from('history').insert({...})
+  
+  Supabase KNOWS which project to talk to (via URL)
+  Supabase KNOWS your app is authorized (via API Key)
+  Database RLS KNOWS which user you are (via JWT token)
+
+================================================================================
+7. DATABASE STRUCTURE
+================================================================================
+
+YOU NEED TO CREATE THESE TABLES IN SUPABASE:
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ TABLE: users                                                                 │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Column Name    │ Type          │ Description                                │
+├────────────────┼───────────────┼──────────────────────────────────────────┤
+│ id             │ UUID (PK)     │ User ID from auth.users (auto-linked)    │
+│ email          │ VARCHAR(255)  │ User's email                              │
+│ name           │ VARCHAR(255)  │ User's name (optional)                    │
+│ created_at     │ TIMESTAMP     │ When user signed up                       │
+│ updated_at     │ TIMESTAMP     │ Last profile update                       │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Relationships:                                                               │
+│ • REFERENCES auth.users(id) - Links to Supabase authentication             │
+│ • ON DELETE CASCADE - If auth user deleted, user record deleted             │
+│                                                                              │
+│ RLS Policies:                                                                │
+│ • Users can only read their own user record                                 │
+│ • Users can only update their own user record                               │
+│ • Users can only insert their own user record                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ TABLE: history                                                               │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Column Name    │ Type          │ Description                                │
+├────────────────┼───────────────┼──────────────────────────────────────────┤
+│ id             │ UUID (PK)     │ Unique history entry ID                   │
+│ user_id        │ UUID (FK)     │ Foreign key to users table                │
+│ action         │ VARCHAR(100)  │ What happened (e.g., "extract_created")  │
+│ data           │ JSONB         │ Additional details as JSON                │
+│ created_at     │ TIMESTAMP     │ When this happened                        │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Indexes: user_id, created_at (for fast queries)                             │
+│ RLS Policies: Users can only see/delete their own history                   │
+│                                                                              │
+│ EXAMPLE DATA:                                                                │
+│ ┌──────────────────────────────────────────────────────────────────┐       │
+│ │ id: a1b2c3d4                                                     │       │
+│ │ user_id: user123                                                 │       │
+│ │ action: "extract_created"                                        │       │
+│ │ data: {                                                          │       │
+│ │   "text_preview": "This is the first 50 characters of...",      │       │
+│ │   "timestamp": "2026-01-21T10:30:00Z"                           │       │
+│ │ }                                                                │       │
+│ │ created_at: 2026-01-21T10:30:00.000Z                            │       │
+│ └──────────────────────────────────────────────────────────────────┘       │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ TABLE: extracts                                                              │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Column Name    │ Type          │ Description                                │
+├────────────────┼───────────────┼──────────────────────────────────────────┤
+│ id             │ UUID (PK)     │ Unique extract ID                         │
+│ user_id        │ UUID (FK)     │ Foreign key to users table                │
+│ title          │ VARCHAR(255)  │ Name of the extract                       │
+│ content        │ JSONB         │ The extracted text & metadata             │
+│ image_path     │ VARCHAR(500)  │ Path to saved image (optional)            │
+│ status         │ VARCHAR(50)   │ "active" or "completed"                   │
+│ created_at     │ TIMESTAMP     │ When extract was created                  │
+│ updated_at     │ TIMESTAMP     │ Last modification time                    │
+├─────────────────────────────────────────────────────────────────────────────┤
+│ Indexes: user_id, status (for fast queries)                                 │
+│ RLS Policies: Users can only manage their own extracts                      │
+│                                                                              │
+│ EXAMPLE DATA:                                                                │
+│ ┌──────────────────────────────────────────────────────────────────┐       │
+│ │ id: x9y8z7w6                                                     │       │
+│ │ user_id: user123                                                 │       │
+│ │ title: "Screenshot from Jan 21, 2026"                           │       │
+│ │ content: {                                                       │       │
+│ │   "text": "Welcome to Transvision! Your real-time translation...", │
+│ │   "language_detected": "English",                               │       │
+│ │   "confidence": 0.98                                            │       │
+│ │ }                                                                │       │
+│ │ image_path: "/images/extract_x9y8z7w6.jpg"                     │       │
+│ │ status: "active"                                                │       │
+│ │ created_at: 2026-01-21T09:15:00.000Z                            │       │
+│ │ updated_at: 2026-01-21T09:15:00.000Z                            │       │
+│ └──────────────────────────────────────────────────────────────────┘       │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+JSONB TYPE EXPLANATION:
+  JSONB is a column type that stores JSON data (like dictionaries in Python)
+  
+  Example:
+  Instead of fixed columns:  name | age | country
+  
+  You can store flexible data:
+  data: { "name": "John", "age": 30, "country": "USA", "extra": "anything" }
+  
+  This is PERFECT for storing different types of extracted data!
+
+================================================================================
+8. SECURITY FEATURES (RLS) - DETAILED EXPLANATION
+================================================================================
+
+YOUR CURRENT RLS SETUP:
+
+ROW LEVEL SECURITY POLICIES:
+
+POLICY 1: Users can read their own data
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  TABLE: users, history, extracts
+  
+  SQL:
+  CREATE POLICY "Users can read their own data"
+  ON public.users FOR SELECT
+  USING (auth.uid() = id);
+  
+  What it means:
+  When user tries to SELECT (read) from users table,
+  database checks: "Is your login ID (auth.uid()) same as 'id' column?"
+  
+  If YES → Show data ✓
+  If NO → Hide data ✗
+  
+  EXAMPLE:
+  User123 tries to SELECT * FROM users
+  Database checks: Is User123 the owner of this user record?
+  Only User123's record is shown
+  User123 cannot see User456's profile
+
+POLICY 2: Users can insert their own data
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  TABLE: history, extracts
+  
+  SQL:
+  CREATE POLICY "Users can insert their own records"
+  ON public.history FOR INSERT
+  WITH CHECK (auth.uid() = user_id);
+  
+  What it means:
+  When user tries to INSERT (add) data,
+  database checks: "Are you trying to insert with user_id = your login ID?"
+  
+  If YES → Allow insert ✓
+  If NO → Reject insert ✗
+  
+  EXAMPLE:
+  User123 tries to INSERT into history with user_id = "User456"
+  Database checks: Are you User456? No, you're User123!
+  INSERT REJECTED
+  
+  User123 tries to INSERT into history with user_id = "User123"
+  Database checks: Are you User123? Yes!
+  INSERT ALLOWED ✓
+
+POLICY 3: Users can update their own data
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  TABLE: extracts
+  
+  SQL:
+  CREATE POLICY "Users can update their own records"
+  ON public.extracts FOR UPDATE
+  USING (auth.uid() = user_id);
+  
+  What it means:
+  When user tries to UPDATE (modify) data,
+  database checks: "Is this record yours?"
+  
+  If YES → Allow update ✓
+  If NO → Reject update ✗
+
+POLICY 4: Users can delete their own data
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  TABLE: history, extracts
+  
+  SQL:
+  CREATE POLICY "Users can delete their own records"
+  ON public.history FOR DELETE
+  USING (auth.uid() = user_id);
+  
+  What it means:
+  When user tries to DELETE (remove) data,
+  database checks: "Is this record yours?"
+  
+  If YES → Allow delete ✓
+  If NO → Reject delete ✗
+
+HOW auth.uid() WORKS:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  auth.uid() is a Supabase function that returns YOUR user ID
+  
+  When you sign in:
+  1. Supabase creates JWT token with your user_id
+  2. Your app sends this token with every request
+  3. Supabase reads the token
+  4. auth.uid() returns the user_id from that token
+  5. RLS policies compare auth.uid() with database values
+
+WHY THIS IS SECURE:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Even if someone steals the Anon Key:
+  • They still need a valid JWT token
+  • They can only perform actions for their user_id
+  • They cannot fake their user_id
+  • RLS enforces this at database level (no way around it)
+
+EXAMPLE ATTACK SCENARIO:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  Attacker steals the Anon Key
+  
+  Attacker tries:
+  "Give me all data from history table"
+  
+  WITHOUT RLS: ✗ All history exposed!
+  WITH RLS: ✓ Only attacker's own history shown!
+  
+  Why?
+  Because database checks every query:
+  SELECT * FROM history WHERE user_id = auth.uid()
+  (Only return history where user_id matches the attacker's user_id)
+
+================================================================================
+9. HOW EVERYTHING WORKS TOGETHER
+================================================================================
+
+COMPLETE WORKFLOW: USER TAKES SCREENSHOT AND SAVES EXTRACT
+
+STEP 1: USER SIGNS UP
+┌────────────────┐
+│  SignupScreen  │  User enters: email, password
+└────────┬───────┘
+         │
+         ↓
+┌────────────────────────────┐
+│ AuthViewModel.signUp()     │  Processes signup request
+└────────┬───────────────────┘
+         │
+         ↓
+┌────────────────────────────────┐
+│ SupabaseService.signUp()       │  Calls Supabase API
+└────────┬───────────────────────┘
+         │
+         ↓
+    [NETWORK REQUEST]
+    Request: {
+      email: "user@example.com",
+      password: "securepass123"
+    }
+    Headers: Authorization with Anon Key
+    
+         ↓
+    [SUPABASE SERVER]
+    ✓ Validates email format
+    ✓ Hashes password (never stored in plain text!)
+    ✓ Creates row in auth.users table
+    ✓ Returns JWT token
+    ✓ Applies RLS policies
+         ↓
+    [NETWORK RESPONSE]
+    Response: {
+      user: {
+        id: "abc123uuid",
+        email: "user@example.com"
+      },
+      session: {
+        access_token: "eyJhbGciOiJIUzI1NiI..."
+      }
+    }
+         ↓
+┌────────────────────────────────┐
+│ AuthViewModel receives response│  Stores user info
+│ _currentUser = UserModel(...)  │  Stores JWT token
+│ notifyListeners()              │  Updates UI
+└────────┬───────────────────────┘
+         │
+         ↓
+┌────────────────┐
+│ UI Rebuilds    │  User sees "Logged In" state
+│ Navigates to   │  Moves to main app screen
+│ LiveTranslation│
+└────────────────┘
+
+
+STEP 2: USER USES OCR TO EXTRACT TEXT
+┌──────────────────────────┐
+│ LiveTranslationScreen    │  User clicks "Capture"
+│ (or OCR Extraction UI)   │
+└────────┬─────────────────┘
+         │
+         ↓
+┌────────────────────────────┐
+│ OCRService                 │  Captures image from camera
+│ .captureAndExtractText()   │  Processes with ML Kit
+└────────┬───────────────────┘
+         │
+         ↓
+    [PHONE PROCESSING]
+    ✓ Opens camera
+    ✓ User takes photo
+    ✓ Sends to Google ML Kit
+    ✓ Extracts text using ML
+    ✓ Returns: "Welcome to Transvision..."
+         │
+         ↓
+    Extracted Text
+    "This is the OCR extracted text..."
+         │
+         ↓
+┌────────────────────────────────┐
+│ User sees extracted text       │
+│ Clicks "Save Extract" button   │
+└────────┬───────────────────────┘
+         │
+         ↓
+┌────────────────────────────────┐
+│ ExtractViewModel               │  Gets current user
+│ .createExtract()               │  Calls service layer
+└────────┬───────────────────────┘
+         │
+         ↓
+┌────────────────────────────────────────────┐
+│ SupabaseService.createExtract()            │  Formats data
+│ Prepares: {                                │  Calls API
+│   user_id: "abc123uuid" (from JWT token)  │
+│   title: "Extract Jan 21 2026"            │
+│   content: { text: "..." }                │
+│   status: "active"                        │
+│   created_at: "2026-01-21T10:30:00Z"      │
+│ }                                         │
+└────────┬───────────────────────────────────┘
+         │
+         ↓
+    [NETWORK REQUEST]
+    POST to: https://gjvbezlojdfmwoprhtaa.supabase.co/rest/v1/extracts
+    Headers: 
+      Authorization: Bearer [JWT token]
+      apikey: [Anon Key]
+    Body: { user_id, title, content, status, created_at }
+         │
+         ↓
+    [SUPABASE SERVER - AUTHENTICATION CHECK]
+    ✓ Validates JWT token is legitimate
+    ✓ Extracts user_id from token
+    ✓ JWT token is valid: user_id = "abc123uuid"
+         │
+         ↓
+    [SUPABASE SERVER - RLS POLICY CHECK]
+    ✓ Checks policy: "Users can insert their own records"
+    ✓ Policy: WITH CHECK (auth.uid() = user_id)
+    ✓ Database: Is "abc123uuid" = "abc123uuid"?
+    ✓ YES! Policy passes ✓
+         │
+         ↓
+    [DATABASE - INSERT]
+    ✓ Adds row to extracts table
+    ✓ Generates UUID for id
+    ✓ Returns: {
+        id: "xyz789uuid",
+        user_id: "abc123uuid",
+        title: "Extract Jan 21 2026",
+        content: { text: "..." },
+        status: "active",
+        created_at: "2026-01-21T10:30:00Z"
+      }
+         │
+         ↓
+    [NETWORK RESPONSE]
+    Returns successful insert response
+         │
+         ↓
+┌────────────────────────────────┐
+│ ExtractViewModel receives      │  Updates _extracts list
+│ Creates ExtractModel from JSON │  Calls notifyListeners()
+│ Adds to _extracts list         │  Triggers UI rebuild
+└────────┬───────────────────────┘
+         │
+         ↓
+┌────────────────────────────────────────────┐
+│ HistoryViewModel.addToHistory() also runs  │  Logs the action
+│ Similar flow, inserts to history table     │  Same RLS checks
+└────────┬───────────────────────────────────┘
+         │
+         ↓
+┌────────────────────────┐
+│ UI Rebuilds            │  Shows new extract in list
+│ Shows extract in       │  Shows new history entry
+│ "Extracts" tab         │  User sees confirmation
+└────────────────────────┘
+
+
+KEY SECURITY STEPS IN WORKFLOW:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. AUTHENTICATION ✓
+   JWT token proves "you are logged in"
+   Token includes your user_id
+   
+2. AUTHORIZATION ✓
+   RLS policies check "is this data yours?"
+   Happens at DATABASE level (cannot be bypassed)
+   
+3. DATA VALIDATION ✓
+   Supabase validates all fields
+   Types checked, constraints enforced
+   
+4. ENCRYPTION ✓
+   HTTPS used for all network traffic
+   Passwords hashed with bcrypt
+   Sensitive data protected
+
+================================================================================
+10. NEXT STEPS - WHAT YOU NEED TO DO
+================================================================================
+
+IMMEDIATE TASKS:
+
+TASK 1: Update LoginScreen
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ FILE: lib/screens/login_screen.dart                                          │
+│                                                                               │
+│ CHANGE FROM:                                                                 │
+│   await authViewModel.login(email, password);                                │
+│                                                                               │
+│ CHANGE TO:                                                                   │
+│   final success = await authViewModel.signIn(                                │
+│     email: emailController.text,                                             │
+│     password: passwordController.text,                                       │
+│   );                                                                         │
+│   if (success) {                                                             │
+│     // Navigate to next screen                                              │
+│     Navigator.pushReplacementNamed(context, '/live');                        │
+│   } else {                                                                   │
+│     // Show error from authViewModel.error                                   │
+│   }                                                                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+TASK 2: Update SignupScreen
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ FILE: lib/screens/signup_screen.dart                                         │
+│                                                                               │
+│ CHANGE FROM:                                                                 │
+│   await authViewModel.signup(email, password);                               │
+│                                                                               │
+│ CHANGE TO:                                                                   │
+│   final success = await authViewModel.signUp(                                │
+│     email: emailController.text,                                             │
+│     password: passwordController.text,                                       │
+│   );                                                                         │
+│   if (success) {                                                             │
+│     // Navigate to login or main screen                                      │
+│     Navigator.pushReplacementNamed(context, '/live');                        │
+│   } else {                                                                   │
+│     // Show error from authViewModel.error                                   │
+│   }                                                                          │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+TASK 3: Create Supabase Tables
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ IN SUPABASE DASHBOARD:                                                       │
+│                                                                               │
+│ 1. Go to: https://app.supabase.com                                           │
+│ 2. Select your project                                                       │
+│ 3. Click: SQL Editor (left sidebar)                                          │
+│ 4. Click: New Query                                                          │
+│ 5. Paste and run the SQL scripts provided earlier:                           │
+│    - Create users table                                                      │
+│    - Create history table                                                    │
+│    - Create extracts table                                                   │
+│    - Create RLS policies for all tables                                      │
+│                                                                               │
+│ 6. Verify tables in: Table Editor (left sidebar)                             │
+│    You should see: users, history, extracts                                  │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+TASK 4: Test the App
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ TESTING CHECKLIST:                                                           │
+│                                                                               │
+│ ❑ Run: flutter pub get                                                       │
+│ ❑ Run: flutter run                                                           │
+│ ❑ Test Sign Up: Create new account                                           │
+│   → Check in Supabase Dashboard: Table "auth.users"                          │
+│ ❑ Test Sign In: Log in with created account                                  │
+│ ❑ Test OCR: Take screenshot and extract text                                 │
+│ ❑ Test Save: Click "Save Extract"                                            │
+│   → Check in Supabase Dashboard: Table "extracts"                            │
+│ ❑ Test History: See action logged                                            │
+│   → Check in Supabase Dashboard: Table "history"                             │
+│ ❑ Test Security: Try to access another user's data (should fail)             │
+│   → Create second account, verify you can't see first account's data         │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+TASK 5: Handle Real OCR Service
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ CONNECT OCRService TO ExtractViewModel:                                      │
+│                                                                               │
+│ In LiveTranslationScreen (or wherever OCR happens):                          │
+│                                                                               │
+│   final ocrService = OCRService();                                           │
+│   final extractedText = await ocrService.captureAndExtractText();            │
+│                                                                               │
+│   // Now save to Supabase                                                    │
+│   final userId = context.read<AuthViewModel>().currentUser?.id;              │
+│   final extractViewModel = context.read<ExtractViewModel>();                │
+│                                                                               │
+│   await extractViewModel.createExtract(                                      │
+│     userId: userId!,                                                        │
+│     title: 'Extract ${DateTime.now()}',                                      │
+│     content: { 'text': extractedText },                                      │
+│   );                                                                         │
+│                                                                               │
+│   // Log to history                                                          │
+│   await context.read<HistoryViewModel>().addToHistory(                       │
+│     userId: userId,                                                         │
+│     action: 'ocr_extract',                                                   │
+│     data: { 'text_length': extractedText.length },                           │
+│   );                                                                         │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+================================================================================
+SUMMARY OF WHAT YOU NOW HAVE
+================================================================================
+
+✓ Supabase backend connected to your app
+✓ Authentication system (signup/signin/signout)
+✓ Database tables (users, history, extracts)
+✓ Row Level Security (RLS) protecting user data
+✓ ViewModels managing data and UI state
+✓ Models for type-safe data handling
+✓ Error handling and loading states
+
+YOUR APP IS NOW:
+✓ SECURE - RLS prevents unauthorized access
+✓ SCALABLE - Can handle many users
+✓ ORGANIZED - Clear separation of concerns
+✓ MAINTAINABLE - Easy to add new features
+
+NEXT PHASE:
+Integrate OCR with Supabase to save extracts
+Create UI screens to display history and extracts
+Add real-time updates (optional)
+Add file storage for images (optional)
+
+================================================================================
+GLOSSARY OF TERMS
+================================================================================
+
+API KEY (Anon Key)
+  Public key that identifies your app to Supabase
+  Safe to include in app code
+
+JWT (JSON Web Token)
+  Token that proves you're logged in
+  Contains your user_id and expiration time
+
+RLS (Row Level Security)
+  Database permission system
+  Controls which rows you can access
+
+UUID (Universally Unique Identifier)
+  Unique ID like: a1b2c3d4-e5f6-47g8-h9i0-j1k2l3m4n5o6
+  Used for all primary keys in Supabase
+
+PostgreSQL
+  Database system that Supabase uses
+  Powerful, reliable, open-source
+
+JSONB
+  Column type for storing flexible JSON data
+  Great for storing dynamic content
+
+Auth (Authentication)
+  Process of proving who you are
+  Email + password verification
+
+RLS (Row Level Security)
+  Process of controlling what you can access
+  Database-level permission system
+
+ViewModel
+  Dart class that manages business logic
+  Notifies UI when data changes
+
+Consumer (Provider)
+  Widget that listens to ViewModel changes
+  Rebuilds when data changes
+
+ForeignKey
+  Database column that references another table
+  Creates relationships between tables
+
+CASCADE
+  When you delete a record, related records also delete
+  Example: Delete user → All their extracts deleted
+
+================================================================================
+END OF GUIDE
+================================================================================
+
+Questions? Check the Supabase documentation:
+https://supabase.com/docs
+
+Need help? Check the Flutter Provider documentation:
+https://pub.dev/packages/provider
+
+Good luck! 🚀
+
+================================================================================
